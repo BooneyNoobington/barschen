@@ -1,0 +1,7 @@
+# Caddy site for Barschen – put this into your Caddyfile (e.g. /etc/caddy/Caddyfile)
+# and replace the host name. Caddy fetches the certificate, forwards
+# WebSockets (Socket.IO) and sets X-Forwarded-For/-Proto by itself.
+barschen.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3112
+}

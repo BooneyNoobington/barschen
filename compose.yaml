@@ -1,0 +1,26 @@
+services:
+  barschen:
+    build: .
+    image: localhost/barschen:latest
+    container_name: barschen
+    restart: unless-stopped
+    ports:
+      - "3112:3112"
+    volumes:
+      - barschen-data:/data
+    environment:
+      # Optional: people need this code to register (handy if the server is reachable from the internet).
+      # INVITE_CODE: "silvester"
+      # Set to "true" when Barschen is served via HTTPS (e.g. behind Caddy/Traefik/nginx).
+      # COOKIE_SECURE: "true"
+      # Behind a reverse proxy: trust its X-Forwarded-* headers.
+      # TRUST_PROXY: "1"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3112/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  barschen-data:

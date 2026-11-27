@@ -1,0 +1,15 @@
+# Podman Quadlet: builds the Barschen image from the source copy in the
+# service account's home (deploy/setup.sh puts it there).
+[Unit]
+Description=Build the Barschen image
+
+[Build]
+ImageTag=localhost/barschen:latest
+SetWorkingDirectory=%h/barschen-src
+File=Dockerfile
+
+[Service]
+# npm ci + vite build take a while on small machines.
+TimeoutStartSec=20min
+# Build once per boot (and when setup.sh restarts it), not on every container restart.
+RemainAfterExit=yes

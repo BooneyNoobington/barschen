@@ -1,0 +1,4 @@
+# Podman Quadlet: named volume for Barschen's SQLite database
+# (accounts, games, pictures).
+[Volume]
+VolumeName=barschen-data
