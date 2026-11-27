@@ -19,43 +19,42 @@ Barschen was made for restaurant tables: simple enough to play while chatting an
 
 ## Running it (Podman)
 
-Barschen listens on port **3112** (as in 31 December) – put your reverse proxy in front of that.
+Barschen listens on port **3112** (as in 31 December) – Caddy in front of it does HTTPS.
 
-### Rootless under its own account with Quadlet (recommended)
+### With redh-manager
+
+Barschen is an app in the [redh-manager](https://github.com/BooneyNoobington/redh-manager) layout: rootless under the `podman` user, everything in `/opt/podman/barschen`:
+
+```
+/opt/podman/barschen/
+├── quadlet/
+│   ├── barschen.build       builds localhost/barschen:latest from src/
+│   └── barschen.container   the app on 127.0.0.1:3112, data/ mounted at /data
+├── caddy/
+│   └── Caddyfile            the site, proxying to 127.0.0.1:3112
+├── data/                    barschen.db (accounts, games, pictures)
+└── src/                     this repository: the build context
+```
+
+`quadlet/` and `caddy/` are copies of `deploy/quadlet/` and `deploy/caddy/`. Set up once, as root:
 
 ```sh
-sudo deploy/setup.sh            # account name defaults to "barschen"
+cd /opt/podman/barschen
+runuser -u podman -- git clone <this repository> src
+runuser -u podman -- mkdir -m 700 data
+runuser -u podman -- cp -r src/deploy/quadlet src/deploy/caddy .
+$EDITOR caddy/Caddyfile      # the site's address, then delete the TODO line
+redh check barschen && redh install barschen && redh start barschen
 ```
 
-The script creates an unprivileged account `barschen` (no password, no login shell) with subordinate UIDs for rootless Podman, enables lingering so its services run without a login, copies the source to `~barschen/barschen-src` and installs the Quadlet units from `deploy/` into `~barschen/.config/containers/systemd/`:
+The first start builds the image, so it takes a few minutes. To update: `git pull` in `src/` (as podman), then `redh update barschen` rebuilds and restarts when the image changed. If `deploy/quadlet` or `deploy/caddy` changed, copy them again and `redh install barschen --restart`.
 
-| File | Becomes | What it does |
-|------|---------|--------------|
-| `barschen.build` | `barschen-build.service` | builds `localhost/barschen:latest` from the source copy |
-| `barschen-data.volume` | `barschen-data-volume.service` | the volume holding the SQLite database |
-| `barschen.container` | `barschen.service` | the app, published on `127.0.0.1:3112` only, read-only root filesystem, no capabilities |
+About the container:
 
-Root never runs the container; everything lives in the account's own systemd. After pulling new code, run `sudo deploy/setup.sh` again – it rebuilds and restarts, the data stays.
-
-```sh
-sudo systemctl --user -M barschen@ status barschen           # state
-sudo journalctl _SYSTEMD_USER_UNIT=barschen.service -f       # logs
-```
-
-The unit assumes HTTPS in front (`COOKIE_SECURE=true`, `TRUST_PROXY=1`); the invite code is commented in `deploy/barschen.container`.
-
-### Caddy in front
-
-`deploy/Caddyfile` is the site block to add to your Caddy config:
-
-```caddy
-barschen.example.com {
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:3112
-}
-```
-
-Caddy gets the certificate, passes WebSockets through and sets the `X-Forwarded-*` headers by itself. If Caddy itself runs in a container, `127.0.0.1` is the Caddy container – publish Barschen with `PublishPort=3112:3112` instead and point Caddy at the host's address.
+- `AutoUpdate=local`, and the image is part of the app through `barschen.build`, so nothing breaks when `podman image prune` removes it.
+- `UserNS=keep-id:uid=1000,gid=1000` maps the container's `node` user to the podman user, so `data/` stays `0700` and podman's alone, and `redh export` takes it along.
+- Read-only root filesystem, all capabilities dropped, no-new-privileges.
+- `COOKIE_SECURE=true` and `TRUST_PROXY=1`, because Caddy serves it via HTTPS. For an invite code, put `INVITE_CODE=…` in `quadlet/barschen.env` (mode 0600) and uncomment `EnvironmentFile=`.
 
 ### With compose (for trying it out)
 
@@ -63,7 +62,7 @@ Caddy gets the certificate, passes WebSockets through and sets the `X-Forwarded-
 podman compose up -d --build        # needs podman-compose (e.g. `pipx install podman-compose`); docker compose works, too
 ```
 
-Open `http://<your-server>:3112`. All data (accounts, games, pictures) lives in one SQLite file in the `barschen-data` volume.
+Open `http://<your-server>:3112`. Compose keeps the data in the `barschen-data` volume.
 
 ## Configuration
 
@@ -78,7 +77,7 @@ Open `http://<your-server>:3112`. All data (accounts, games, pictures) lives in 
 
 ### Behind a reverse proxy
 
-Barschen uses WebSockets (Socket.IO). Caddy handles that automatically (see above); nginx needs the upgrade headers:
+Barschen uses WebSockets (Socket.IO). Caddy handles that automatically (`deploy/caddy/Caddyfile`); nginx needs the upgrade headers:
 
 ```nginx
 location / {
@@ -96,10 +95,10 @@ With HTTPS in front, set `COOKIE_SECURE=true` and `TRUST_PROXY=1`.
 
 ## Administration
 
-Logins are about organisation, not Fort Knox – but passwords are still stored properly hashed (scrypt). If somebody forgets theirs:
+Logins are about organisation, not Fort Knox – but passwords are still stored properly hashed (scrypt). If somebody forgets theirs (as root):
 
 ```sh
-alias bpodman='sudo -u barschen env XDG_RUNTIME_DIR=/run/user/$(id -u barschen) podman'   # podman as the service account
+alias bpodman='runuser -u podman -- env XDG_RUNTIME_DIR=/run/user/$(id -u podman) podman'
 bpodman exec barschen node server/cli.ts list-users
 bpodman exec barschen node server/cli.ts reset-password "Opa Heinz" neues-passwort
 ```
@@ -110,7 +109,7 @@ Backups (safe while the server is running):
 bpodman exec barschen node server/cli.ts backup /data/backup-$(date +%F).db
 ```
 
-The backup ends up in the data volume next to `barschen.db`, i.e. in `~barschen/.local/share/containers/storage/volumes/barschen-data/_data/`; copy it wherever you keep backups. To restore, stop the service (`sudo systemctl --user -M barschen@ stop barschen`) and replace `barschen.db` with the backup. (With compose, drop the `sudo …` part: plain `podman exec barschen …`.)
+The backup lands in `/opt/podman/barschen/data/` next to `barschen.db`. A plain file copy of `data/` is consistent only while Barschen is stopped (`redh stop --all && borg create …; redh start --all`). To restore, `redh stop barschen` and replace `barschen.db` (and remove `barschen.db-wal`/`-shm`). With compose, use plain `podman exec barschen …`.
 
 ## The rules as implemented
 

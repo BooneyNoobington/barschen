@@ -1,0 +1,7 @@
+# barschen: 'redh install barschen' puts it into /etc/caddy/Caddyfile.d/barschen.caddy.
+# Caddy forwards the WebSockets (Socket.IO) and sets X-Forwarded-* by itself.
+# TODO(redh init): the site's address
+barschen.internal {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3112
+}

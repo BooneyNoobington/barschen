@@ -1,0 +1,40 @@
+# barschen: the family dice game. Every key: man 5 podman-systemd.unit
+[Unit]
+Description=barschen
+
+[Container]
+ContainerName=barschen
+# Built by barschen.build; 'redh update barschen' rebuilds and restarts.
+Image=barschen.build
+AutoUpdate=local
+# Loopback only: Caddy is the way in (caddy/Caddyfile).
+PublishPort=127.0.0.1:3112:3112
+# The SQLite database and pictures live in data/, next to quadlet/.
+Volume=/opt/podman/barschen/data:/data:Z
+# The app runs as "node" (1000:1000) in the container; map that to the podman
+# user, so data/ stays podman's alone (0700) and the container can still write it.
+UserNS=keep-id:uid=1000,gid=1000
+# Caddy serves it via HTTPS: secure cookies, trust its X-Forwarded-* headers.
+Environment=COOKIE_SECURE=true
+Environment=TRUST_PROXY=1
+# Optional: INVITE_CODE=... (registering requires it) in barschen.env next to
+# this file, mode 0600.
+#EnvironmentFile=barschen.env
+
+# Nothing but /data (and a tmpfs /tmp) is writable, no capabilities.
+ReadOnly=true
+DropCapability=ALL
+NoNewPrivileges=true
+
+HealthCmd=wget -qO- http://127.0.0.1:3112/healthz
+HealthInterval=30s
+HealthRetries=3
+HealthStartPeriod=10s
+
+[Service]
+Restart=on-failure
+TimeoutStartSec=1200
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

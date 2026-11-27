@@ -1,0 +1,13 @@
+# barschen: builds the image from the source checkout in /opt/podman/barschen/src.
+# Every key: man 5 podman-systemd.unit
+[Unit]
+Description=barschen image
+
+[Build]
+ImageTag=localhost/barschen:latest
+File=/opt/podman/barschen/src/Dockerfile
+SetWorkingDirectory=file
+
+[Service]
+# The first build runs npm ci and the Vite build; small machines need a while.
+TimeoutStartSec=1200
