@@ -1,12 +1,14 @@
-# barschen: builds the image from the source checkout in /opt/podman/barschen/src.
-# Every key: man 5 podman-systemd.unit
+# barschen: builds the image straight from the git repository, so the app
+# directory needs no source checkout. Every key: man 5 podman-systemd.unit
 [Unit]
 Description=barschen image
+Wants=network-online.target
+After=network-online.target
 
 [Build]
 ImageTag=localhost/barschen:latest
-File=/opt/podman/barschen/src/Dockerfile
-SetWorkingDirectory=file
+# A branch or tag after '#' picks what gets built: …/barschen.git#v1.0
+SetWorkingDirectory=https://github.com/BooneyNoobington/barschen.git#main
 
 [Service]
 # The first build runs npm ci and the Vite build; small machines need a while.

@@ -28,26 +28,24 @@ Barschen is an app in the [redh-manager](https://github.com/BooneyNoobington/red
 ```
 /opt/podman/barschen/
 ├── quadlet/
-│   ├── barschen.build       builds localhost/barschen:latest from src/
+│   ├── barschen.build       builds localhost/barschen:latest from the git repository
 │   └── barschen.container   the app on 127.0.0.1:3112, data/ mounted at /data
 ├── caddy/
 │   └── Caddyfile            the site, proxying to 127.0.0.1:3112
-├── data/                    barschen.db (accounts, games, pictures)
-└── src/                     this repository: the build context
+└── data/                    barschen.db (accounts, games, pictures)
 ```
 
 `quadlet/` and `caddy/` are copies of `deploy/quadlet/` and `deploy/caddy/`. Set up once, as root:
 
 ```sh
 cd /opt/podman/barschen
-runuser -u podman -- git clone <this repository> src
 runuser -u podman -- mkdir -m 700 data
-runuser -u podman -- cp -r src/deploy/quadlet src/deploy/caddy .
+runuser -u podman -- cp -r <checkout>/deploy/quadlet <checkout>/deploy/caddy .
 $EDITOR caddy/Caddyfile      # the site's address, then delete the TODO line
 redh check barschen && redh install barschen && redh start barschen
 ```
 
-The first start builds the image, so it takes a few minutes. To update: `git pull` in `src/` (as podman), then `redh update barschen` rebuilds and restarts when the image changed. If `deploy/quadlet` or `deploy/caddy` changed, copy them again and `redh install barschen --restart`.
+The first start builds the image from `https://github.com/BooneyNoobington/barschen.git#main` (needs network; a few minutes). To update: push to `main`, then `redh update barschen` rebuilds and restarts when the image changed. A tag after `#` in `SetWorkingDirectory=` pins a release. If `deploy/quadlet` or `deploy/caddy` changed, copy them again and `redh install barschen --restart`.
 
 About the container:
 
